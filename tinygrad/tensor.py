@@ -95,6 +95,23 @@ class Tensor:
     def __rmatmul__(self, other: ArrayLike | "Tensor") -> "Tensor":
         return _as_tensor(other) @ self
 
+    @property
+    def T(self) -> "Tensor":
+        return self.transpose()
+
+    def transpose(self, axes: tuple[int, ...] | None = None) -> "Tensor":
+        out = Tensor(np.transpose(self.data, axes=axes), (self,), "transpose")
+
+        def _backward() -> None:
+            if axes is None:
+                inverse_axes = None
+            else:
+                inverse_axes = np.argsort(axes)
+            self.grad += np.transpose(out.grad, axes=inverse_axes)
+
+        out._backward = _backward
+        return out
+
     def sum(self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False) -> "Tensor":
         out = Tensor(self.data.sum(axis=axis, keepdims=keepdims), (self,), "sum")
 
@@ -163,6 +180,19 @@ class Tensor:
 
         def _backward() -> None:
             self.grad += (1.0 / self.data) * out.grad
+
+        out._backward = _backward
+        return out
+
+    def softmax(self, axis: int = -1) -> "Tensor":
+        shifted = self.data - np.max(self.data, axis=axis, keepdims=True)
+        exp_values = np.exp(shifted)
+        probs = exp_values / np.sum(exp_values, axis=axis, keepdims=True)
+        out = Tensor(probs, (self,), "softmax")
+
+        def _backward() -> None:
+            dot = np.sum(out.grad * probs, axis=axis, keepdims=True)
+            self.grad += probs * (out.grad - dot)
 
         out._backward = _backward
         return out

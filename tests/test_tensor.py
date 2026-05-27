@@ -69,3 +69,25 @@ def test_tensor_log_backward() -> None:
 
     np.testing.assert_allclose(y.data, np.log(x.data).sum())
     np.testing.assert_allclose(x.grad, 1.0 / x.data)
+
+
+def test_tensor_transpose_backward() -> None:
+    x = Tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+
+    y = (x.T * Tensor([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])).sum()
+    y.backward()
+
+    np.testing.assert_allclose(y.data, 86.0)
+    np.testing.assert_allclose(x.grad, [[1.0, 3.0, 5.0], [2.0, 4.0, 6.0]])
+
+
+def test_tensor_softmax_rows_sum_to_one_and_backprops() -> None:
+    x = Tensor([[1.0, 2.0, 3.0], [1.0, 0.0, -1.0]])
+
+    probs = x.softmax(axis=1)
+    loss = (probs * Tensor([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]])).sum()
+    loss.backward()
+
+    np.testing.assert_allclose(probs.data.sum(axis=1), [1.0, 1.0])
+    assert x.grad.shape == x.data.shape
+    assert np.any(np.abs(x.grad) > 0.0)
